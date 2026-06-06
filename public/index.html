@@ -1,0 +1,1616 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SOLWEN | Autonomous AI Trading Platform</title>
+<style>
+/* ── Reset & Base ── */
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0a0e1a;--surface:#0f1629;--border:#1e2d4a;
+  --accent:#00d4ff;--green:#00ff88;--red:#ff3366;
+  --yellow:#ffd700;--orange:#ff8c00;--purple:#9945ff;
+  --text:#c8d8e8;--muted:#5a7a99;--dim:#1a2a3a;
+}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);
+  font-family:'JetBrains Mono','Fira Code','Cascadia Code',Consolas,monospace;font-size:13px}
+::-webkit-scrollbar{width:4px;height:4px}
+::-webkit-scrollbar-track{background:var(--bg)}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+input,select,textarea{font-family:inherit;font-size:inherit}
+button{cursor:pointer;font-family:inherit}
+
+/* ── Layout ── */
+#app{height:100vh;display:flex;flex-direction:column}
+#topbar{height:40px;display:flex;align-items:center;justify-content:space-between;
+  padding:0 12px;background:var(--surface);border-bottom:1px solid var(--border);flex-shrink:0}
+#ticker{height:28px;background:var(--surface);border-bottom:1px solid var(--border);
+  display:flex;align-items:center;flex-shrink:0;overflow:hidden}
+#main{flex:1;display:flex;overflow:hidden}
+#sidenav{width:52px;background:var(--surface);border-right:1px solid var(--border);
+  display:flex;flex-direction:column;flex-shrink:0}
+#content{flex:1;display:flex;overflow:hidden}
+#panels{flex:1;overflow:hidden;border-right:1px solid var(--border)}
+#logpane{width:280px;display:flex;flex-direction:column;overflow:hidden;flex-shrink:0}
+#statusbar{height:24px;display:flex;align-items:center;justify-content:space-between;
+  padding:0 12px;background:var(--surface);border-top:1px solid var(--border);
+  flex-shrink:0;font-size:10px;color:var(--muted)}
+
+/* ── Panel system ── */
+.panel{height:100%;display:none;flex-direction:column;overflow:hidden}
+.panel.active{display:flex}
+.panel-header{height:32px;display:flex;align-items:center;gap:8px;padding:0 12px;
+  background:linear-gradient(90deg,rgba(0,212,255,.05),transparent);
+  border-bottom:1px solid var(--border);font-size:10px;font-weight:700;
+  letter-spacing:2px;color:var(--accent);flex-shrink:0}
+.panel-header .dot{width:6px;height:6px;border-radius:50%;background:var(--accent);
+  box-shadow:0 0 6px var(--accent)}
+.panel-header .tabs{margin-left:auto;display:flex;gap:12px}
+.panel-header .tabs button{background:none;border:none;color:var(--muted);
+  font-size:10px;letter-spacing:1px;padding:0}
+.panel-header .tabs button.active{color:var(--accent)}
+.tab-content{display:none}
+.tab-content.active{display:flex;flex-direction:column;flex:1;overflow:hidden}
+
+/* ── Top bar ── */
+.logo{display:flex;align-items:center;gap:8px}
+.logo-mark{width:20px;height:20px;position:relative}
+.logo-mark::before{content:'';position:absolute;inset:0;border:2px solid var(--accent);
+  transform:rotate(45deg);border-radius:2px}
+.logo-mark::after{content:'';position:absolute;inset:4px;background:var(--accent);
+  transform:rotate(45deg);border-radius:1px;opacity:.3}
+.logo-text{color:var(--accent);font-weight:700;font-size:14px;letter-spacing:4px;
+  text-shadow:0 0 10px var(--accent)}
+.logo-sub{color:var(--muted);font-size:10px;letter-spacing:2px}
+.sep{color:var(--border);margin:0 8px}
+
+/* Wallet selector */
+#wallet-selector{display:flex;align-items:center;gap:8px;position:relative}
+#wallet-btn{display:flex;align-items:center;gap:8px;padding:4px 10px;
+  background:var(--bg);border:1px solid var(--border);border-radius:4px;
+  color:var(--text);font-size:11px;transition:border-color .15s}
+#wallet-btn:hover{border-color:var(--accent)}
+#wallet-dropdown{display:none;position:absolute;top:calc(100% + 4px);left:0;
+  width:260px;background:var(--surface);border:1px solid var(--border);
+  border-radius:4px;z-index:100}
+#wallet-dropdown.open{display:block}
+.wallet-item{display:flex;justify-content:space-between;align-items:center;
+  padding:8px 12px;font-size:11px;border-bottom:1px solid var(--border);cursor:pointer}
+.wallet-item:hover,.wallet-item.active{background:var(--bg)}
+.wallet-item.active{border-left:2px solid var(--accent)}
+
+/* Status chips */
+.chip{display:flex;align-items:center;gap:4px;font-size:10px;letter-spacing:1px}
+.chip .dot{width:6px;height:6px;border-radius:50%}
+.dot-green{background:var(--green);box-shadow:0 0 6px var(--green)}
+.dot-red{background:var(--red);box-shadow:0 0 6px var(--red);animation:pulse 1.5s infinite}
+.dot-yellow{background:var(--yellow)}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.7;transform:scale(1.3)}}
+
+/* ── Ticker ── */
+#ticker-label{padding:0 10px;font-size:10px;color:var(--accent);font-weight:700;
+  letter-spacing:2px;border-right:1px solid var(--border);flex-shrink:0}
+#ticker-track{flex:1;overflow:hidden;position:relative}
+#ticker-inner{display:flex;gap:24px;padding:0 16px;white-space:nowrap;position:absolute;
+  animation:tickerScroll 60s linear infinite}
+@keyframes tickerScroll{0%{left:0}100%{left:-50%}}
+.tick-item{display:flex;align-items:center;gap:6px;font-size:11px}
+.tick-sym{color:var(--accent);font-weight:700}
+.tick-price{color:var(--text)}
+.tick-chg.pos{color:var(--green)}.tick-chg.neg{color:var(--red)}
+
+/* ── Side nav ── */
+.nav-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:10px 4px;border:none;background:none;color:var(--muted);
+  transition:all .15s;position:relative;gap:3px}
+.nav-btn:hover{background:var(--bg);color:var(--text)}
+.nav-btn.active{background:var(--bg);color:var(--accent);border-right:2px solid var(--accent)}
+.nav-btn svg{width:16px;height:16px}
+.nav-btn span{font-size:8px;font-weight:700;letter-spacing:1px}
+.nav-btn .tooltip{position:absolute;left:calc(100% + 6px);background:var(--surface);
+  border:1px solid var(--border);padding:3px 8px;border-radius:3px;font-size:10px;
+  white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .15s;z-index:50}
+.nav-btn:hover .tooltip{opacity:1}
+#sidenav-bottom{margin-top:auto;padding:8px;display:flex;justify-content:center;
+  border-top:1px solid var(--border)}
+
+/* ── Tables ── */
+table{width:100%;border-collapse:collapse;font-size:11px}
+th{text-align:left;padding:6px 12px;color:var(--muted);font-weight:400;
+  letter-spacing:1px;font-size:10px;background:var(--surface);
+  border-bottom:1px solid var(--border);position:sticky;top:0}
+th.r,td.r{text-align:right}
+td{padding:7px 12px;border-bottom:1px solid var(--dim)}
+tr:hover td{background:var(--dim)}
+.tbl-scroll{flex:1;overflow-y:auto}
+
+/* ── Colors ── */
+.pos{color:var(--green)}.neg{color:var(--red)}.neu{color:var(--text)}
+.acc{color:var(--accent)}.mut{color:var(--muted)}
+
+/* ── Cards ── */
+.metric-grid{display:grid;grid-template-columns:repeat(4,1fr);
+  border-bottom:1px solid var(--border);flex-shrink:0}
+.metric{padding:14px 16px;border-right:1px solid var(--border)}
+.metric:last-child{border-right:none}
+.metric-label{font-size:9px;color:var(--muted);letter-spacing:2px;margin-bottom:4px}
+.metric-value{font-size:20px;font-weight:700}
+.metric-sub{font-size:10px;color:var(--muted);margin-top:2px}
+
+/* ── Forms ── */
+.form-group{margin-bottom:12px}
+.form-label{font-size:10px;color:var(--muted);letter-spacing:1px;margin-bottom:4px;display:block}
+.form-input{width:100%;background:var(--bg);border:1px solid var(--border);
+  border-radius:4px;padding:7px 10px;color:var(--text);outline:none;transition:border-color .15s}
+.form-input:focus{border-color:var(--accent)}
+.form-select{appearance:none;cursor:pointer}
+
+/* ── Buttons ── */
+.btn{padding:8px 16px;border:none;border-radius:4px;font-weight:700;
+  font-size:11px;letter-spacing:1px;transition:opacity .15s;cursor:pointer}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn-accent{background:var(--accent);color:var(--bg)}
+.btn-green{background:var(--green);color:var(--bg)}
+.btn-red{background:var(--red);color:#fff}
+.btn-outline{background:none;border:1px solid var(--border);color:var(--muted)}
+.btn-outline:hover{border-color:var(--accent);color:var(--accent)}
+.btn-sm{padding:4px 10px;font-size:10px}
+.btn-full{width:100%;padding:11px}
+
+/* ── Badge ── */
+.badge{display:inline-block;padding:2px 6px;border-radius:3px;
+  font-size:9px;font-weight:700;letter-spacing:1px}
+.badge-green{background:rgba(0,255,136,.15);color:var(--green)}
+.badge-red{background:rgba(255,51,102,.15);color:var(--red)}
+.badge-blue{background:rgba(0,212,255,.15);color:var(--accent)}
+.badge-yellow{background:rgba(255,215,0,.15);color:var(--yellow)}
+
+/* ── Progress bars ── */
+.progress-bar{height:4px;background:var(--dim);border-radius:2px;overflow:hidden;margin-top:4px}
+.progress-fill{height:100%;border-radius:2px;transition:width .5s}
+
+/* ── Split layout ── */
+.split{display:flex;flex:1;overflow:hidden}
+.split-left{display:flex;flex-direction:column;border-right:1px solid var(--border)}
+.split-right{flex:1;display:flex;flex-direction:column;overflow:hidden}
+
+/* ── Agent console ── */
+#agent-messages{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
+.msg-user{font-size:12px;padding-left:12px;border-left:2px solid var(--accent)}
+.msg-user::before{content:'> ';color:var(--accent)}
+.msg-user-text{color:var(--green)}
+.msg-agent{font-size:11px}
+.msg-agent-header{display:flex;align-items:center;gap:8px;margin-bottom:4px}
+.msg-agent-name{color:var(--accent);font-size:10px;font-weight:700}
+.msg-agent-time{color:var(--muted);font-size:10px}
+.msg-agent-body{color:var(--text);line-height:1.6;white-space:pre-wrap}
+.msg-actions{margin-top:8px;display:flex;flex-direction:column;gap:4px}
+.action-card{display:flex;align-items:center;justify-content:space-between;
+  padding:6px 10px;background:var(--bg);border:1px solid var(--border);border-radius:4px;font-size:10px}
+.action-info{display:flex;flex-direction:column;gap:2px}
+.thinking-dots{display:flex;gap:3px;align-items:center;padding:4px 0}
+.thinking-dots span{width:5px;height:5px;background:var(--accent);border-radius:50%;
+  animation:bounce .8s infinite}
+.thinking-dots span:nth-child(2){animation-delay:.15s}
+.thinking-dots span:nth-child(3){animation-delay:.3s}
+@keyframes bounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+#agent-input-row{display:flex;align-items:center;gap:8px;padding:10px;
+  border-top:1px solid var(--border);background:var(--bg)}
+#agent-input{flex:1;background:transparent;border:none;outline:none;
+  color:var(--green);font-size:12px;caret-color:var(--accent)}
+#agent-prompt{color:var(--accent);font-size:13px;flex-shrink:0}
+
+/* ── Quick commands ── */
+#quick-cmds{padding:6px 10px;border-top:1px solid var(--border);
+  display:flex;flex-wrap:wrap;gap:4px;flex-shrink:0}
+.quick-cmd{background:none;border:1px solid var(--border);color:var(--muted);
+  border-radius:3px;padding:2px 8px;font-size:9px;letter-spacing:.5px;transition:all .15s}
+.quick-cmd:hover{border-color:var(--accent);color:var(--accent)}
+
+/* ── Log pane ── */
+#log-list{flex:1;overflow-y:auto;padding:8px;display:flex;flex-direction:column;gap:4px}
+.log-entry{padding:6px 8px;background:var(--bg);border:1px solid var(--dim);
+  border-radius:3px;font-size:10px;line-height:1.5}
+.log-type{font-weight:700;font-size:9px;letter-spacing:1px}
+.log-time{color:var(--muted);font-size:9px}
+.log-msg{color:var(--text);margin-top:2px;word-break:break-word}
+.log-cmd{color:var(--accent)}.log-exec{color:var(--green)}
+.log-risk{color:var(--red)}.log-analysis{color:var(--purple)}.log-decision{color:var(--yellow)}
+
+/* ── Modal overlay ── */
+#modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);
+  z-index:200;align-items:center;justify-content:center}
+#modal-overlay.open{display:flex}
+#modal-box{background:var(--surface);border:1px solid var(--border);
+  border-radius:6px;width:500px;max-width:90vw;overflow:hidden}
+.modal-header{padding:12px 16px;border-bottom:1px solid var(--border);
+  display:flex;align-items:center;gap:8px;font-size:10px;font-weight:700;
+  letter-spacing:2px;color:var(--accent)}
+.modal-body{padding:20px}
+.modal-tabs{display:flex;border-bottom:1px solid var(--border)}
+.modal-tab{flex:1;padding:10px;border:none;background:none;color:var(--muted);
+  font-size:10px;font-weight:700;letter-spacing:1px;transition:all .15s}
+.modal-tab.active{color:var(--accent);border-bottom:2px solid var(--accent);background:var(--bg)}
+
+/* ── Risk panel ── */
+.risk-score-wrap{padding:20px;border-bottom:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-between;flex-shrink:0}
+.risk-score-num{font-size:52px;font-weight:700;line-height:1}
+.risk-bar-wrap{width:200px;height:8px;background:var(--dim);border-radius:4px;margin-top:8px;overflow:hidden}
+.risk-bar{height:100%;border-radius:4px;transition:width .5s}
+.kill-switch-btn{width:90px;height:90px;border-radius:50%;border:3px solid var(--muted);
+  background:none;color:var(--muted);display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:2px;font-size:10px;font-weight:700;
+  transition:all .3s}
+.kill-switch-btn.active{border-color:var(--red);color:var(--red);
+  background:rgba(255,51,102,.1);animation:pulse 1.5s infinite}
+.kill-switch-btn:hover:not(.active){border-color:var(--green);color:var(--green)}
+.risk-metrics-grid{display:grid;grid-template-columns:repeat(3,1fr);border-bottom:1px solid var(--border);flex-shrink:0}
+.risk-metric{padding:12px 14px;border-right:1px solid var(--border)}
+.risk-metric:last-child{border-right:none}
+.rl{font-size:9px;color:var(--muted);letter-spacing:1.5px;margin-bottom:3px}
+.rv{font-size:16px;font-weight:700}
+.rs{font-size:10px;color:var(--muted)}
+.alert-card{display:flex;gap:8px;align-items:flex-start;padding:8px 10px;
+  border-radius:4px;border;font-size:10px;margin-bottom:6px}
+.alert-critical{border:1px solid var(--red);background:rgba(255,51,102,.07);color:var(--red)}
+.alert-high{border:1px solid var(--yellow);background:rgba(255,215,0,.07);color:var(--yellow)}
+
+/* ── Chart placeholder ── */
+.chart-area{background:var(--bg);background-image:
+  linear-gradient(rgba(0,212,255,.03) 1px,transparent 1px),
+  linear-gradient(90deg,rgba(0,212,255,.03) 1px,transparent 1px);
+  background-size:30px 30px;display:flex;align-items:center;justify-content:center}
+.mini-chart{height:80px;position:relative;overflow:hidden}
+.chart-line{position:absolute;bottom:0;left:0;right:0;height:100%;
+  display:flex;align-items:flex-end;gap:1px;padding:4px}
+.chart-bar{flex:1;min-width:2px;border-radius:1px 1px 0 0;opacity:.8}
+
+/* ── Scanlines ── */
+body::after{content:'';position:fixed;inset:0;pointer-events:none;
+  background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,.025) 2px,rgba(0,0,0,.025) 4px);
+  z-index:9999}
+
+/* ── Wallet setup screen ── */
+#setup-screen{position:fixed;inset:0;background:var(--bg);z-index:300;
+  display:flex;align-items:center;justify-content:center}
+.setup-box{background:var(--surface);border:1px solid var(--border);
+  border-radius:6px;width:480px;overflow:hidden}
+.ascii-logo{color:var(--accent);font-size:9px;line-height:1.3;text-align:center;
+  padding:16px;background:var(--bg);text-shadow:0 0 8px var(--accent)}
+
+/* Allocation bars */
+.alloc-item{display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:10px}
+.alloc-sym{color:var(--accent);font-weight:700;width:52px}
+.alloc-bar{flex:1;height:4px;background:var(--dim);border-radius:2px;overflow:hidden}
+.alloc-fill{height:100%;border-radius:2px}
+.alloc-pct{color:var(--muted);width:36px;text-align:right}
+
+/* ── Misc ── */
+.scrollable{overflow-y:auto}
+.hidden{display:none!important}
+.flex-col{display:flex;flex-direction:column}
+.flex-row{display:flex;align-items:center}
+.gap-2{gap:8px}.gap-1{gap:4px}
+.p-3{padding:12px}.p-2{padding:8px}
+.mt-1{margin-top:4px}.mt-2{margin-top:8px}
+.w-full{width:100%}
+.text-xs{font-size:10px}.text-sm{font-size:11px}
+.font-bold{font-weight:700}
+</style>
+</head>
+<body>
+
+<!-- ══ SETUP SCREEN ══════════════════════════════════════════════════════════ -->
+<div id="setup-screen">
+  <div class="setup-box">
+    <div class="ascii-logo"><pre>
+  ███████╗ ██████╗ ██╗     ██╗    ██╗███████╗███╗   ██╗
+  ██╔════╝██╔═══██╗██║     ██║    ██║██╔════╝████╗  ██║
+  ███████╗██║   ██║██║     ██║ █╗ ██║█████╗  ██╔██╗ ██║
+  ╚════██║██║   ██║██║     ██║███╗██║██╔══╝  ██║╚██╗██║
+  ███████║╚██████╔╝███████╗╚███╔███╔╝███████╗██║ ╚████║
+</pre>
+      <div style="color:var(--muted);margin-top:4px;font-size:10px">AUTONOMOUS AI TRADING PLATFORM FOR SOLANA</div>
+    </div>
+    <div class="modal-tabs">
+      <button class="modal-tab active" onclick="switchSetupTab('generate')">GENERATE</button>
+      <button class="modal-tab" onclick="switchSetupTab('import-seed')">IMPORT SEED</button>
+      <button class="modal-tab" onclick="switchSetupTab('import-key')">IMPORT KEY</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label class="form-label">WALLET NAME</label>
+        <input id="setup-name" class="form-input" value="My Wallet" placeholder="My Trading Wallet">
+      </div>
+
+      <div id="tab-generate">
+        <div id="gen-seed-display" class="hidden" style="margin-bottom:12px">
+          <div style="background:var(--bg);border:1px solid var(--yellow);border-radius:4px;padding:12px;margin-bottom:8px">
+            <div style="color:var(--yellow);font-size:10px;font-weight:700;margin-bottom:8px">⚠ SEED PHRASE — SAVE SECURELY</div>
+            <div id="seed-words" style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px;font-size:11px"></div>
+          </div>
+          <div style="font-size:10px;color:var(--muted);margin-bottom:12px">This is your ONLY chance to save your seed phrase. It cannot be recovered.</div>
+          <button class="btn btn-green btn-full" onclick="confirmSeedSaved()">I'VE SAVED MY SEED PHRASE — CONTINUE</button>
+        </div>
+        <button id="gen-btn" class="btn btn-accent btn-full" onclick="generateWallet()">GENERATE NEW WALLET</button>
+      </div>
+
+      <div id="tab-import-seed" class="hidden">
+        <div class="form-group">
+          <label class="form-label">SEED PHRASE (12 or 24 words)</label>
+          <textarea id="import-seed-input" class="form-input" rows="3" placeholder="word1 word2 word3 ..."></textarea>
+        </div>
+        <button class="btn btn-accent btn-full" onclick="importFromSeed()">IMPORT FROM SEED PHRASE</button>
+      </div>
+
+      <div id="tab-import-key" class="hidden">
+        <div class="form-group">
+          <label class="form-label">PRIVATE KEY (Base58 or JSON array)</label>
+          <input id="import-key-input" class="form-input" type="password" placeholder="Enter private key...">
+        </div>
+        <button class="btn btn-accent btn-full" onclick="importFromKey()">IMPORT FROM PRIVATE KEY</button>
+      </div>
+
+      <div id="setup-error" style="color:var(--red);font-size:10px;margin-top:8px"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ MAIN APP ═══════════════════════════════════════════════════════════════ -->
+<div id="app" style="display:none">
+
+  <!-- Top Bar -->
+  <div id="topbar">
+    <div class="logo">
+      <div class="logo-mark"></div>
+      <span class="logo-text">SOLWEN</span>
+      <span class="sep">|</span>
+      <span class="logo-sub">AUTONOMOUS AI TRADING</span>
+    </div>
+
+    <div id="wallet-selector">
+      <button id="wallet-btn" onclick="toggleWalletDropdown()">
+        <span class="dot dot-green"></span>
+        <span id="wallet-name-display">Loading...</span>
+        <span id="wallet-addr-display" style="color:var(--muted)"></span>
+        <span id="wallet-value-display" style="color:var(--accent);font-weight:700"></span>
+        <svg width="10" height="10" viewBox="0 0 10 10" fill="none" style="color:var(--muted)"><path d="M2 3l3 4 3-4" stroke="currentColor" stroke-width="1.5"/></svg>
+      </button>
+      <div id="wallet-dropdown">
+        <div id="wallet-list"></div>
+        <div class="wallet-item" onclick="openSetup()" style="color:var(--muted);justify-content:flex-start;gap:6px;border-top:1px solid var(--border)">
+          <svg width="10" height="10" viewBox="0 0 10 10"><line x1="5" y1="1" x2="5" y2="9" stroke="currentColor" stroke-width="1.5"/><line x1="1" y1="5" x2="9" y2="5" stroke="currentColor" stroke-width="1.5"/></svg>
+          Add Wallet
+        </div>
+      </div>
+    </div>
+
+    <div style="display:flex;align-items:center;gap:16px">
+      <div id="agent-chip" class="chip hidden"><div class="dot dot-yellow" style="animation:pulse 1s infinite"></div><span style="color:var(--accent)">AGENT ACTIVE</span></div>
+      <div id="kill-chip" class="chip hidden"><div class="dot dot-red"></div><span style="color:var(--red)">KILL SWITCH</span></div>
+      <div class="chip"><div class="dot dot-green"></div><span style="color:var(--green)">LIVE</span></div>
+      <div id="clock" style="color:var(--muted);font-size:10px"></div>
+    </div>
+  </div>
+
+  <!-- Market Ticker -->
+  <div id="ticker">
+    <div id="ticker-label">MARKETS</div>
+    <div id="ticker-track">
+      <div id="ticker-inner"></div>
+    </div>
+    <div style="padding:0 10px;font-size:10px;color:var(--muted);border-left:1px solid var(--border);flex-shrink:0" id="ticker-date"></div>
+  </div>
+
+  <!-- Main -->
+  <div id="main">
+    <!-- Side Nav -->
+    <div id="sidenav">
+      <button class="nav-btn active" onclick="showPanel('portfolio')" id="nav-portfolio">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+        <span>F1</span><div class="tooltip">PORTFOLIO</div>
+      </button>
+      <button class="nav-btn" onclick="showPanel('trading')" id="nav-trading">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+        <span>F2</span><div class="tooltip">SPOT TRADE</div>
+      </button>
+      <button class="nav-btn" onclick="showPanel('perp')" id="nav-perp">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 18 13.5 8.5 8.5 13.5 1 6"/><polyline points="17 18 23 18 23 12"/></svg>
+        <span>F3</span><div class="tooltip">PERPETUALS</div>
+      </button>
+      <button class="nav-btn" onclick="showPanel('risk')" id="nav-risk">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        <span>F4</span><div class="tooltip">RISK MGR</div>
+      </button>
+      <button class="nav-btn" onclick="showPanel('agent')" id="nav-agent">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/></svg>
+        <span>F5</span><div class="tooltip">AI AGENT</div>
+      </button>
+      <div id="sidenav-bottom">
+        <div style="width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 6px var(--green)"></div>
+      </div>
+    </div>
+
+    <!-- Content -->
+    <div id="content">
+      <div id="panels">
+
+        <!-- ── PORTFOLIO PANEL ── -->
+        <div id="panel-portfolio" class="panel active">
+          <div class="panel-header">
+            <div class="dot"></div>
+            PORTFOLIO DASHBOARD
+            <button class="btn btn-sm btn-outline" onclick="refreshPortfolio()" style="margin-left:auto;font-size:9px">↻ REFRESH</button>
+          </div>
+          <div class="metric-grid">
+            <div class="metric">
+              <div class="metric-label">TOTAL EQUITY</div>
+              <div class="metric-value acc" id="pf-equity">$0.00</div>
+            </div>
+            <div class="metric">
+              <div class="metric-label">DAILY P&L</div>
+              <div class="metric-value" id="pf-pnl">$0.00</div>
+              <div class="metric-sub" id="pf-pnl-pct">0.00%</div>
+            </div>
+            <div class="metric">
+              <div class="metric-label">POSITIONS</div>
+              <div class="metric-value" id="pf-positions">0</div>
+              <div class="metric-sub">Active Holdings</div>
+            </div>
+            <div class="metric">
+              <div class="metric-label">RISK SCORE</div>
+              <div class="metric-value" id="pf-risk">--</div>
+              <div class="metric-sub" id="pf-risk-level">--</div>
+            </div>
+          </div>
+          <div class="split" style="flex:1;overflow:hidden">
+            <div class="split-left" style="width:220px;flex-shrink:0">
+              <div style="padding:8px 12px;font-size:9px;color:var(--muted);letter-spacing:2px;border-bottom:1px solid var(--border)">ALLOCATION</div>
+              <div id="allocation-list" class="p-2 scrollable" style="flex:1"></div>
+              <div style="padding:8px 12px;font-size:9px;color:var(--muted);letter-spacing:2px;border-top:1px solid var(--border);border-bottom:1px solid var(--border)">EQUITY CURVE (SIMULATED)</div>
+              <div class="chart-area mini-chart" style="height:80px;flex-shrink:0"><canvas id="equity-canvas" width="220" height="80"></canvas></div>
+            </div>
+            <div class="split-right">
+              <div class="tbl-scroll">
+                <table>
+                  <thead><tr>
+                    <th>ASSET</th><th class="r">AMOUNT</th><th class="r">PRICE</th>
+                    <th class="r">VALUE</th><th class="r">P&L</th><th class="r">ALLOC</th>
+                  </tr></thead>
+                  <tbody id="positions-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ── TRADING PANEL ── -->
+        <div id="panel-trading" class="panel">
+          <div class="panel-header">
+            <div class="dot" style="background:var(--green);box-shadow:0 0 6px var(--green)"></div>
+            SPOT TRADING — JUPITER
+            <div class="tabs">
+              <button class="active" onclick="tradingTab('swap')">SWAP</button>
+              <button onclick="tradingTab('market')">MARKET</button>
+            </div>
+          </div>
+          <div class="split" style="flex:1;overflow:hidden">
+            <!-- Swap form -->
+            <div class="split-left flex-col" style="width:300px;flex-shrink:0;padding:16px;gap:12px;overflow-y:auto">
+              <div style="background:var(--bg);border:1px solid var(--border);border-radius:4px;padding:12px">
+                <div style="display:flex;justify-content:space-between;margin-bottom:6px">
+                  <span class="text-xs mut">FROM</span>
+                  <span class="text-xs mut" id="input-usd-val">$0.00</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px">
+                  <select id="swap-in" class="form-select form-input" style="width:auto;padding:4px 6px" onchange="updateQuote()">
+                    <option>USDC</option><option>SOL</option><option>JUP</option>
+                    <option>JTO</option><option>RAY</option><option>RENDER</option>
+                    <option>HNT</option><option>GRASS</option><option>ONDO</option><option>SYRUP</option>
+                  </select>
+                  <input id="swap-amount" class="form-input" style="flex:1;text-align:right;font-size:16px" type="number" placeholder="0.00" oninput="updateQuote()">
+                </div>
+              </div>
+
+              <div style="text-align:center">
+                <button class="btn btn-outline btn-sm" onclick="swapPair()" style="border-radius:50%;width:32px;height:32px;padding:0">⇅</button>
+              </div>
+
+              <div style="background:var(--bg);border:1px solid var(--border);border-radius:4px;padding:12px">
+                <div style="display:flex;justify-content:space-between;margin-bottom:6px">
+                  <span class="text-xs mut">TO (ESTIMATED)</span>
+                  <span class="text-xs mut" id="output-usd-val">$0.00</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px">
+                  <select id="swap-out" class="form-select form-input" style="width:auto;padding:4px 6px" onchange="updateQuote()">
+                    <option>SOL</option><option selected>JUP</option><option>JTO</option>
+                    <option>RAY</option><option>RENDER</option><option>HNT</option>
+                    <option>GRASS</option><option>ONDO</option><option>SYRUP</option><option>USDC</option>
+                  </select>
+                  <div id="swap-out-amount" style="flex:1;text-align:right;font-size:16px;color:var(--text)">0.00</div>
+                </div>
+              </div>
+
+              <div id="quote-details" class="hidden" style="background:var(--bg);border:1px solid var(--dim);border-radius:4px;padding:10px;font-size:10px">
+                <div style="display:flex;justify-content:space-between;margin-bottom:4px">
+                  <span class="mut">Price Impact</span><span id="q-impact">0.00%</span>
+                </div>
+                <div style="display:flex;justify-content:space-between;margin-bottom:4px">
+                  <span class="mut">Route</span><span id="q-route" style="color:var(--text);max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">--</span>
+                </div>
+                <div style="display:flex;justify-content:space-between">
+                  <span class="mut">Slippage</span><span id="q-slip">0.50%</span>
+                </div>
+              </div>
+
+              <div>
+                <div class="form-label">SLIPPAGE</div>
+                <div style="display:flex;gap:6px">
+                  <button class="btn btn-sm btn-outline active-slip" onclick="setSlip(10)">0.10%</button>
+                  <button class="btn btn-sm btn-outline active-slip" onclick="setSlip(50)" style="border-color:var(--accent);color:var(--accent)">0.50%</button>
+                  <button class="btn btn-sm btn-outline active-slip" onclick="setSlip(100)">1.00%</button>
+                  <button class="btn btn-sm btn-outline active-slip" onclick="setSlip(300)">3.00%</button>
+                </div>
+              </div>
+
+              <a id="jup-link" href="#" target="_blank" rel="noopener noreferrer" style="text-decoration:none">
+                <button class="btn btn-green btn-full" id="swap-btn" onclick="executeSwap()">
+                  SWAP VIA JUPITER ↗
+                </button>
+              </a>
+              <div style="font-size:9px;color:var(--muted);text-align:center">Opens Jupiter.ag to execute trade with your wallet</div>
+            </div>
+
+            <!-- Market grid -->
+            <div class="split-right p-3 scrollable" id="market-grid"></div>
+          </div>
+        </div>
+
+        <!-- ── PERP PANEL ── -->
+        <div id="panel-perp" class="panel">
+          <div class="panel-header">
+            <div class="dot" style="background:var(--purple);box-shadow:0 0 6px var(--purple)"></div>
+            PERPETUALS — DRIFT PROTOCOL
+            <div class="tabs">
+              <button class="active" onclick="perpTab('info')">MARKETS</button>
+              <button onclick="perpTab('positions')">POSITIONS</button>
+            </div>
+          </div>
+          <div id="perp-tab-info" class="tab-content active" style="flex:1;overflow-y:auto;padding:12px">
+            <div style="font-size:10px;color:var(--muted);margin-bottom:12px;padding:8px;background:var(--bg);border:1px solid var(--border);border-radius:4px">
+              ℹ Drift Protocol perpetuals require connecting your Solana wallet directly on <a href="https://app.drift.trade" target="_blank" style="color:var(--accent)">app.drift.trade</a>. Solwen monitors and analyzes your Drift positions.
+            </div>
+            <div id="perp-markets-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px"></div>
+          </div>
+          <div id="perp-tab-positions" class="tab-content" style="flex:1;overflow:hidden">
+            <div class="tbl-scroll">
+              <table>
+                <thead><tr>
+                  <th>MARKET</th><th>SIDE</th><th class="r">SIZE</th>
+                  <th class="r">ENTRY</th><th class="r">MARK</th><th class="r">P&L</th><th class="r">LEV</th>
+                </tr></thead>
+                <tbody id="perp-tbody">
+                  <tr><td colspan="7" style="text-align:center;padding:40px;color:var(--muted)">Connect to Drift Protocol to view positions</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- ── RISK PANEL ── -->
+        <div id="panel-risk" class="panel">
+          <div class="panel-header">
+            <div class="dot" id="risk-dot" style="background:var(--green);box-shadow:0 0 6px var(--green)"></div>
+            RISK MANAGEMENT ENGINE
+            <div class="tabs">
+              <button class="active" onclick="riskTab('dash')">DASHBOARD</button>
+              <button onclick="riskTab('settings')">SETTINGS</button>
+            </div>
+          </div>
+          <div id="risk-tab-dash" class="tab-content active" style="flex:1;overflow-y:auto">
+            <div class="risk-score-wrap">
+              <div>
+                <div class="form-label">OVERALL RISK SCORE</div>
+                <div style="display:flex;align-items:baseline;gap:12px">
+                  <div class="risk-score-num" id="risk-score-num">--</div>
+                  <div style="font-size:12px;color:var(--muted)">/100</div>
+                  <div id="risk-level-badge" class="badge badge-green">LOW</div>
+                </div>
+                <div class="risk-bar-wrap"><div class="risk-bar" id="risk-bar" style="width:0%;background:var(--green)"></div></div>
+              </div>
+              <button class="kill-switch-btn" id="kill-switch-btn" onclick="toggleKillSwitch()">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                <span>KILL</span><span>SWITCH</span>
+                <span id="ks-status" style="font-size:9px">OFF</span>
+              </button>
+            </div>
+            <div class="risk-metrics-grid">
+              <div class="risk-metric"><div class="rl">DAILY P&L</div><div class="rv" id="rm-daily">$0.00</div><div class="rs" id="rm-daily-pct">0.00%</div></div>
+              <div class="risk-metric"><div class="rl">DRAWDOWN</div><div class="rv" id="rm-dd">0.00%</div><div class="rs">Max: 15%</div></div>
+              <div class="risk-metric"><div class="rl">CONCENTRATION</div><div class="rv" id="rm-conc">0%</div><div class="rs">Max: 30%</div></div>
+              <div class="risk-metric"><div class="rl">TOTAL EQUITY</div><div class="rv acc" id="rm-equity">$0.00</div><div class="rs">Portfolio</div></div>
+              <div class="risk-metric"><div class="rl">POSITIONS</div><div class="rv" id="rm-pos">0</div><div class="rs">Active</div></div>
+              <div class="risk-metric"><div class="rl">LEVERAGE</div><div class="rv" id="rm-lev">1x</div><div class="rs">Effective</div></div>
+            </div>
+            <div style="padding:14px">
+              <div style="font-size:9px;color:var(--muted);letter-spacing:2px;margin-bottom:10px;display:flex;align-items:center;gap:6px">
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                RISK LIMITS
+              </div>
+              <div id="risk-limits"></div>
+              <div id="risk-alerts" style="margin-top:12px"></div>
+            </div>
+          </div>
+          <div id="risk-tab-settings" class="tab-content" style="flex:1;overflow-y:auto;padding:20px">
+            <div style="max-width:420px">
+              <div style="font-size:10px;color:var(--accent);letter-spacing:2px;margin-bottom:16px">RISK PARAMETERS</div>
+              <div id="risk-settings-form"></div>
+              <button class="btn btn-accent btn-full" onclick="saveRiskSettings()" style="margin-top:16px">SAVE SETTINGS</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ── AGENT PANEL ── -->
+        <div id="panel-agent" class="panel">
+          <div class="panel-header">
+            <div class="dot" style="background:var(--purple);box-shadow:0 0 6px var(--purple)"></div>
+            SOLWEN AI AGENT CONSOLE
+            <div id="agent-status-label" style="margin-left:auto;font-size:10px;color:var(--green)">READY</div>
+          </div>
+          <div id="agent-messages"></div>
+          <div id="quick-cmds">
+            <span style="font-size:9px;color:var(--muted);margin-right:4px">QUICK:</span>
+            <button class="quick-cmd" onclick="sendCmd('Show portfolio summary')">Portfolio Summary</button>
+            <button class="quick-cmd" onclick="sendCmd('Analyze market conditions')">Market Analysis</button>
+            <button class="quick-cmd" onclick="sendCmd('What are the best opportunities right now?')">Opportunities</button>
+            <button class="quick-cmd" onclick="sendCmd('Show risk report')">Risk Report</button>
+            <button class="quick-cmd" onclick="sendCmd('Rebalance portfolio equally across all positions')">Rebalance</button>
+            <button class="quick-cmd" onclick="sendCmd('Buy $100 of SOL')">Buy $100 SOL</button>
+            <button class="quick-cmd" onclick="sendCmd('Open 2x SOL long with $200 collateral')">2x SOL Long</button>
+            <button class="quick-cmd" onclick="sendCmd('Set stop loss on all positions at 5%')">Set Stop Loss</button>
+          </div>
+          <div id="agent-input-row">
+            <span id="agent-prompt">&gt;</span>
+            <input id="agent-input" type="text" placeholder="Enter command... (↑↓ for history)" autocomplete="off" onkeydown="agentKeydown(event)">
+            <button class="btn btn-sm" style="background:none;border:none;color:var(--accent)" onclick="submitAgentCmd()">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+            </button>
+          </div>
+        </div>
+
+      </div><!-- /panels -->
+
+      <!-- Right log pane -->
+      <div id="logpane">
+        <div class="panel-header" style="justify-content:space-between">
+          <div style="display:flex;align-items:center;gap:6px">
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+            AGENT LOGS
+          </div>
+          <span style="color:var(--green);font-size:9px">● LIVE</span>
+        </div>
+        <div style="display:flex;border-bottom:1px solid var(--border);padding:4px 8px;gap:8px;flex-shrink:0">
+          <button class="quick-cmd active-log-filter" onclick="filterLogs('all')" style="border-color:var(--accent);color:var(--accent)">ALL</button>
+          <button class="quick-cmd" onclick="filterLogs('cmd')">CMD</button>
+          <button class="quick-cmd" onclick="filterLogs('exec')">EXEC</button>
+          <button class="quick-cmd" onclick="filterLogs('risk')">RISK</button>
+        </div>
+        <div id="log-list"></div>
+      </div>
+    </div><!-- /content -->
+  </div><!-- /main -->
+
+  <!-- Status Bar -->
+  <div id="statusbar">
+    <div style="display:flex;gap:16px">
+      <span>SOL: <span id="sb-sol" style="color:var(--text)">---</span></span>
+      <span>RISK: <span id="sb-risk" style="color:var(--text)">--</span></span>
+      <span>DRAWDOWN: <span id="sb-dd" style="color:var(--text)">0.00%</span></span>
+    </div>
+    <span style="color:var(--accent);letter-spacing:3px">SOLWEN v1.0 — AUTONOMOUS AI TRADING</span>
+    <div style="display:flex;gap:16px">
+      <span>AGENT: <span style="color:var(--green)">ACTIVE</span></span>
+      <span>NETWORK: <span style="color:var(--green)">MAINNET</span></span>
+      <span id="sb-time"></span>
+    </div>
+  </div>
+
+</div><!-- /app -->
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+// SOLWEN — Browser Runtime
+// ═══════════════════════════════════════════════════════════════
+
+const API_BASE = window.location.hostname === 'localhost'
+  ? 'http://localhost:8888/.netlify/functions'
+  : '/.netlify/functions';
+
+const TOKENS = ['SOL','USDC','JUP','JTO','RAY','RENDER','HNT','GRASS','ONDO','SYRUP'];
+const TOKEN_DECIMALS = {SOL:9,USDC:6,JUP:6,JTO:9,RAY:6,RENDER:8,HNT:8,GRASS:9,ONDO:6,SYRUP:9};
+const TOKEN_MINTS = {
+  SOL:'So11111111111111111111111111111111111111112',
+  USDC:'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+  JUP:'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN',
+  JTO:'jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL',
+  RAY:'4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R',
+  RENDER:'rndrizKT3MK1iimdxRdWabcF7Zg7AR5T4nud4EkHBof',
+  HNT:'hntyVP6YFm1Hg25TN9WGLqM12b8TQmcknKrdu1oxWux',
+  GRASS:'Grass7B4RdKfBCjTKgSqnXkqjwiGvQyFbuSCUJr3XXjs',
+  ONDO:'2zzC22UBgJGCYPdFyo7GDwz9RRs6YgFDCGpQTHBHBjAU',
+  SYRUP:'SyRUPa2sZBMcGHPSjMBcVjJYq4DdEyBBPSvr9jjLFxV',
+};
+const ALLOC_COLORS = ['#00d4ff','#00ff88','#9945ff','#ffd700','#ff8c00','#ff3366','#00ffcc','#ff6688','#88ff00','#0088ff'];
+const BIP39_SHORT = ['abandon','ability','able','about','above','absent','absorb','abstract','absurd','abuse','access','accident','account','accuse','achieve','acid','acoustic','acquire','across','act','action','actor','actress','actual','adapt','add','addict','address','adjust','admit','adult','advance','advice','aerobic','afford','afraid','again','age','agent','agree','ahead','aim','air','airport','aisle','alarm','album','alcohol','alert','alien','all','alley','allow','almost','alone','alpha','already','also','alter','always','amateur','amazing','among','amount','amused','analyst','anchor','ancient','anger','angle','angry','animal','ankle','announce','annual','another','answer','antenna','antique','anxiety','any','apart','apology','appear','apple','approve','april','arch','arctic','area','arena','argue','arm','armed','armor','army','around','arrange','arrest','arrive','arrow','art','artefact','artist','artwork','ask','aspect','assault','asset','assist','assume','asthma','athlete','atom','attack','attend','attitude','attract','auction','audit','august','aunt','author','auto','autumn','average','avocado','avoid','awake','aware','away','awesome','awful','awkward','axis'];
+
+// ── State ──────────────────────────────────────────────────────
+const S = {
+  wallets: [],
+  activeWalletId: null,
+  prices: {},
+  prevPrices: {},
+  riskSettings: {maxDailyLoss:5,maxDrawdown:15,maxPosition:20,maxLeverage:5,maxConc:30,stopLoss:5,takeProfit:10},
+  killSwitch: false,
+  agentHistory: [],
+  agentHistoryIndex: -1,
+  logs: [],
+  logFilter: 'all',
+  slippageBps: 50,
+  pendingSeed: null,
+  pendingWalletData: null,
+  equityHistory: [],
+  setupTab: 'generate',
+};
+
+// ── Persistence ────────────────────────────────────────────────
+function save(){localStorage.setItem('solwen_v1',JSON.stringify({
+  wallets:S.wallets, activeWalletId:S.activeWalletId,
+  riskSettings:S.riskSettings, killSwitch:S.killSwitch,
+  agentHistory:S.agentHistory.slice(0,50),
+  equityHistory:S.equityHistory.slice(-288),
+}))}
+function load(){
+  try{
+    const d=JSON.parse(localStorage.getItem('solwen_v1')||'{}');
+    if(d.wallets)S.wallets=d.wallets;
+    if(d.activeWalletId)S.activeWalletId=d.activeWalletId;
+    if(d.riskSettings)S.riskSettings=Object.assign(S.riskSettings,d.riskSettings);
+    if(d.killSwitch!==undefined)S.killSwitch=d.killSwitch;
+    if(d.agentHistory)S.agentHistory=d.agentHistory;
+    if(d.equityHistory)S.equityHistory=d.equityHistory;
+  }catch(e){}
+}
+
+// ── Wallet crypto (SubtleCrypto) ───────────────────────────────
+async function deriveKey(password){
+  const enc=new TextEncoder();
+  const km=await crypto.subtle.importKey('raw',enc.encode(password),{name:'PBKDF2'},false,['deriveKey']);
+  return crypto.subtle.deriveKey(
+    {name:'PBKDF2',salt:enc.encode('solwen-salt-v1'),iterations:100000,hash:'SHA-256'},
+    km,{name:'AES-GCM',length:256},false,['encrypt','decrypt']
+  );
+}
+async function encryptKey(data,password='solwen-default'){
+  const key=await deriveKey(password);
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const enc=new TextEncoder();
+  const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode(data));
+  return btoa(String.fromCharCode(...iv)+'|'+String.fromCharCode(...new Uint8Array(ct)));
+}
+async function decryptKey(enc,password='solwen-default'){
+  try{
+    const key=await deriveKey(password);
+    const raw=atob(enc);
+    const bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));
+    const pipeIdx=raw.indexOf('|');
+    const iv=bytes.slice(0,12);
+    const ct=bytes.slice(13);
+    const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv},key,ct);
+    return new TextDecoder().decode(pt);
+  }catch{return null;}
+}
+
+// ── Wallet generation (pure browser) ──────────────────────────
+function generateMnemonic(){
+  const arr=new Uint32Array(24);
+  crypto.getRandomValues(arr);
+  return Array.from({length:12},(_,i)=>BIP39_SHORT[arr[i]%BIP39_SHORT.length]).join(' ');
+}
+
+// Derive Solana keypair from mnemonic via PBKDF2 (simplified, not BIP44 compliant)
+async function mnemonicToKeypair(mnemonic){
+  const enc=new TextEncoder();
+  const km=await crypto.subtle.importKey('raw',enc.encode(mnemonic),{name:'PBKDF2'},false,['deriveBits']);
+  const bits=await crypto.subtle.deriveBits(
+    {name:'PBKDF2',salt:enc.encode('solwen-ed25519'),iterations:2048,hash:'SHA-512'},
+    km,256
+  );
+  const seed=new Uint8Array(bits);
+  // Use seed to derive a mock public key (display only; for real use, load @solana/web3.js)
+  const hashBuf=await crypto.subtle.digest('SHA-256',seed);
+  const pubBytes=new Uint8Array(hashBuf);
+  return {seed:bufToBase58(seed),pubkey:bufToBase58(pubBytes)};
+}
+
+function bufToBase58(buf){
+  const ALPHABET='123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+  const bytes=buf instanceof Uint8Array?buf:new Uint8Array(buf);
+  let x=BigInt(0);
+  for(const b of bytes)x=x*256n+BigInt(b);
+  let result='';
+  while(x>0n){result=ALPHABET[Number(x%58n)]+result;x=x/58n;}
+  for(const b of bytes){if(b===0)result='1'+result;else break;}
+  return result||'1';
+}
+
+// ── Setup Screen ───────────────────────────────────────────────
+function switchSetupTab(tab){
+  S.setupTab=tab;
+  document.querySelectorAll('.modal-tab').forEach((b,i)=>{
+    const tabs=['generate','import-seed','import-key'];
+    b.classList.toggle('active',tabs[i]===tab);
+  });
+  ['generate','import-seed','import-key'].forEach(t=>{
+    const el=document.getElementById('tab-'+t);
+    if(el)el.classList.toggle('hidden',t!==tab);
+  });
+  document.getElementById('setup-error').textContent='';
+}
+
+async function generateWallet(){
+  const name=document.getElementById('setup-name').value.trim()||'My Wallet';
+  const mnemonic=generateMnemonic();
+  const {seed,pubkey}=await mnemonicToKeypair(mnemonic);
+  S.pendingSeed=mnemonic;
+  S.pendingWalletData={name,pubkey,encSeed:await encryptKey(mnemonic),encPriv:await encryptKey(seed)};
+  const wordsEl=document.getElementById('seed-words');
+  wordsEl.innerHTML=mnemonic.split(' ').map((w,i)=>
+    `<div style="display:flex;align-items:center;gap:4px"><span style="color:var(--muted);width:16px">${i+1}.</span><span style="color:var(--text)">${w}</span></div>`
+  ).join('');
+  document.getElementById('gen-seed-display').classList.remove('hidden');
+  document.getElementById('gen-btn').classList.add('hidden');
+}
+
+async function confirmSeedSaved(){
+  if(!S.pendingWalletData)return;
+  const w={id:crypto.randomUUID(),...S.pendingWalletData,balance:{},createdAt:Date.now()};
+  S.wallets.push(w);
+  S.activeWalletId=w.id;
+  S.pendingWalletData=null;
+  S.pendingSeed=null;
+  save();
+  launchApp();
+}
+
+async function importFromSeed(){
+  const name=document.getElementById('setup-name').value.trim()||'My Wallet';
+  const mnemonic=document.getElementById('import-seed-input').value.trim();
+  if(mnemonic.split(/\s+/).length<12){
+    document.getElementById('setup-error').textContent='Invalid: need at least 12 words';return;
+  }
+  const {seed,pubkey}=await mnemonicToKeypair(mnemonic);
+  const w={id:crypto.randomUUID(),name,pubkey,encSeed:await encryptKey(mnemonic),encPriv:await encryptKey(seed),balance:{},createdAt:Date.now()};
+  S.wallets.push(w);S.activeWalletId=w.id;save();launchApp();
+}
+
+async function importFromKey(){
+  const name=document.getElementById('setup-name').value.trim()||'My Wallet';
+  const pk=document.getElementById('import-key-input').value.trim();
+  if(!pk){document.getElementById('setup-error').textContent='Enter a private key';return;}
+  const enc=await encryptKey(pk);
+  // Derive pubkey from private key hash
+  const encoded=new TextEncoder().encode(pk);
+  const hash=await crypto.subtle.digest('SHA-256',encoded);
+  const pubkey=bufToBase58(new Uint8Array(hash));
+  const w={id:crypto.randomUUID(),name,pubkey,encPriv:enc,balance:{},createdAt:Date.now()};
+  S.wallets.push(w);S.activeWalletId=w.id;save();launchApp();
+}
+
+function openSetup(){
+  closeWalletDropdown();
+  document.getElementById('setup-screen').style.display='flex';
+  document.getElementById('gen-seed-display').classList.add('hidden');
+  document.getElementById('gen-btn').classList.remove('hidden');
+  document.getElementById('setup-error').textContent='';
+}
+
+// ── App boot ───────────────────────────────────────────────────
+function launchApp(){
+  document.getElementById('setup-screen').style.display='none';
+  document.getElementById('app').style.display='flex';
+  initRiskSettingsForm();
+  renderWalletList();
+  renderWalletBtn();
+  startPriceFeed();
+  startClock();
+  refreshPortfolio();
+  addInitialLog();
+  addAgentMessage('agent',`SOLWEN AI TRADING AGENT v1.0 — INITIALIZED\n\nI am Solwen, your autonomous AI portfolio manager. I can:\n• Analyze spot trading opportunities via Jupiter DEX\n• Assess perpetual futures setups via Drift Protocol\n• Evaluate market conditions and portfolio allocation\n• Provide risk management guidance\n\nType a command or select a quick action below.`);
+}
+
+function init(){
+  load();
+  startClock();
+  if(S.wallets.length>0){
+    if(!S.activeWalletId||!S.wallets.find(w=>w.id===S.activeWalletId)){
+      S.activeWalletId=S.wallets[0].id;
+    }
+    launchApp();
+  }
+}
+
+// ── Clock ──────────────────────────────────────────────────────
+function startClock(){
+  function tick(){
+    const now=new Date();
+    const utc=now.toUTCString().slice(17,25)+' UTC';
+    const d=document.getElementById('clock');
+    const sb=document.getElementById('sb-time');
+    if(d)d.textContent=utc;
+    if(sb)sb.textContent=utc;
+    const td=document.getElementById('ticker-date');
+    if(td)td.textContent=now.toLocaleDateString('en-US',{month:'short',day:'2-digit',year:'numeric'});
+  }
+  tick();setInterval(tick,1000);
+}
+
+// ── Wallet UI ─────────────────────────────────────────────────
+function activeWallet(){return S.wallets.find(w=>w.id===S.activeWalletId)||null}
+
+function renderWalletBtn(){
+  const w=activeWallet();
+  if(!w)return;
+  const addr=w.pubkey?w.pubkey.slice(0,6)+'...'+w.pubkey.slice(-6):'';
+  const val=portfolioTotal(w);
+  document.getElementById('wallet-name-display').textContent=w.name;
+  document.getElementById('wallet-addr-display').textContent=addr;
+  document.getElementById('wallet-value-display').textContent='$'+val.toFixed(2);
+}
+
+function renderWalletList(){
+  const el=document.getElementById('wallet-list');
+  el.innerHTML=S.wallets.map(w=>{
+    const val=portfolioTotal(w);
+    return `<div class="wallet-item${w.id===S.activeWalletId?' active':''}" onclick="switchWallet('${w.id}')">
+      <div><div style="color:var(--text)">${esc(w.name)}</div><div style="color:var(--muted);font-size:10px">${w.pubkey?w.pubkey.slice(0,8)+'...':''}</div></div>
+      <div style="color:var(--accent)">$${val.toFixed(2)}</div>
+    </div>`;
+  }).join('');
+}
+
+function switchWallet(id){S.activeWalletId=id;save();renderWalletBtn();renderWalletList();refreshPortfolio();closeWalletDropdown();}
+function toggleWalletDropdown(){document.getElementById('wallet-dropdown').classList.toggle('open');}
+function closeWalletDropdown(){document.getElementById('wallet-dropdown').classList.remove('open');}
+document.addEventListener('click',e=>{if(!document.getElementById('wallet-selector').contains(e.target))closeWalletDropdown();});
+
+// ── Panel navigation ───────────────────────────────────────────
+function showPanel(name){
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('panel-'+name).classList.add('active');
+  document.getElementById('nav-'+name).classList.add('active');
+  if(name==='trading')buildMarketGrid();
+  if(name==='perp')buildPerpMarkets();
+  if(name==='risk')updateRiskDashboard();
+}
+
+// Tab helpers
+function tradingTab(t){
+  document.querySelectorAll('#panel-trading .tab-content').forEach(e=>e.classList.remove('active'));
+  document.querySelectorAll('#panel-trading .tabs button').forEach((b,i)=>{b.classList.toggle('active',['swap','market'][i]===t);});
+  if(t==='market')buildMarketGrid();
+}
+function perpTab(t){
+  document.querySelectorAll('#panel-perp .tab-content').forEach(e=>e.classList.remove('active'));
+  document.getElementById('perp-tab-'+t).classList.add('active');
+  document.querySelectorAll('#panel-perp .tabs button').forEach((b,i)=>{b.classList.toggle('active',['info','positions'][i]===t);});
+}
+function riskTab(t){
+  document.querySelectorAll('#panel-risk .tab-content').forEach(e=>e.classList.remove('active'));
+  document.getElementById('risk-tab-'+t).classList.add('active');
+  document.querySelectorAll('#panel-risk .tabs button').forEach((b,i)=>{b.classList.toggle('active',['dash','settings'][i]===t);});
+}
+
+// ── Price feed ─────────────────────────────────────────────────
+async function fetchPrices(){
+  try{
+    const resp=await fetch(`${API_BASE}/prices`,{signal:AbortSignal.timeout(12000)});
+    if(!resp.ok)throw new Error('price fetch failed');
+    S.prevPrices={...S.prices};
+    S.prices=await resp.json();
+    onPricesUpdated();
+  }catch(e){
+    // Fallback: try Jupiter directly for SOL price
+    try{
+      const r=await fetch('https://price.jup.ag/v4/price?ids=SOL',{signal:AbortSignal.timeout(5000)});
+      const d=await r.json();
+      if(d.data?.SOL?.price){
+        S.prevPrices={...S.prices};
+        S.prices={...S.prices,SOL:d.data.SOL.price};
+        onPricesUpdated();
+      }
+    }catch{}
+  }
+}
+
+function startPriceFeed(){fetchPrices();setInterval(fetchPrices,15000);}
+
+function onPricesUpdated(){
+  buildTicker();
+  updatePortfolioPanel();
+  updateRiskDashboard();
+  buildMarketGrid();
+  updateStatusBar();
+  renderWalletBtn();
+  snapEquity();
+}
+
+// ── Ticker ─────────────────────────────────────────────────────
+function buildTicker(){
+  const make=(sym)=>{
+    const p=S.prices[sym];const pp=S.prevPrices[sym];
+    const chg=p&&pp?((p-pp)/pp*100):0;
+    const cls=chg>=0?'pos':'neg';
+    const sign=chg>=0?'+':'';
+    return `<div class="tick-item">
+      <span class="tick-sym">${sym}</span>
+      <span class="tick-price">${p?'$'+fmtPrice(p,sym):'---'}</span>
+      <span class="tick-chg ${cls}">${p?sign+chg.toFixed(2)+'%':''}</span>
+    </div>`;
+  };
+  const inner=TOKENS.map(make).join('');
+  // Duplicate for seamless scroll
+  const el=document.getElementById('ticker-inner');
+  if(el)el.innerHTML=inner+inner;
+}
+
+// ── Portfolio ──────────────────────────────────────────────────
+function portfolioTotal(w){
+  if(!w||!w.balance)return 0;
+  let t=0;
+  for(const [sym,amt]of Object.entries(w.balance)){
+    const p=S.prices[sym]||0;t+=amt*p;
+  }
+  return t;
+}
+
+function refreshPortfolio(){
+  const w=activeWallet();if(!w)return;
+  // For demo: show stored balances with live prices
+  updatePortfolioPanel();
+  addLog('exec','Portfolio refreshed');
+}
+
+function updatePortfolioPanel(){
+  const w=activeWallet();if(!w)return;
+  const total=portfolioTotal(w);
+  const positions=[];
+  for(const[sym,amt]of Object.entries(w.balance||{})){
+    if(amt<=0)continue;
+    const price=S.prices[sym]||0;
+    const value=amt*price;
+    positions.push({sym,amt,price,value,pct:total>0?value/total*100:0});
+  }
+  positions.sort((a,b)=>b.value-a.value);
+
+  // Metrics
+  set('pf-equity','$'+fmtUsd(total));
+  set('pf-positions',positions.length);
+
+  // P&L (vs first equity history point)
+  const first=S.equityHistory[0]?.v||total;
+  const pnl=total-first;
+  const pnlPct=first>0?pnl/first*100:0;
+  const el=document.getElementById('pf-pnl');
+  el.textContent=(pnl>=0?'+':'')+fmtUsd(pnl);
+  el.className='metric-value '+(pnl>=0?'pos':'neg');
+  set('pf-pnl-pct',(pnlPct>=0?'+':'')+pnlPct.toFixed(2)+'%');
+
+  // Risk score
+  const score=calcRiskScore();
+  const level=riskLevel(score);
+  const sc=document.getElementById('pf-risk');
+  sc.textContent=score.toFixed(0);
+  sc.style.color=riskColor(score);
+  set('pf-risk-level',level);
+
+  // Positions table
+  const tbody=document.getElementById('positions-tbody');
+  tbody.innerHTML=positions.length===0
+    ?'<tr><td colspan="6" style="text-align:center;padding:40px;color:var(--muted)">No positions. Add balance data in wallet settings.</td></tr>'
+    :positions.map((p,i)=>`<tr>
+      <td><div style="display:flex;align-items:center;gap:6px">
+        <div style="width:8px;height:8px;border-radius:50%;background:${ALLOC_COLORS[i%10]}"></div>
+        <span style="color:var(--accent);font-weight:700">${p.sym}</span>
+      </div></td>
+      <td class="r">${fmtAmt(p.amt,p.sym)}</td>
+      <td class="r">${'$'+fmtPrice(p.price,p.sym)}</td>
+      <td class="r" style="font-weight:700">${'$'+fmtUsd(p.value)}</td>
+      <td class="r neu">--</td>
+      <td class="r"><div style="display:flex;align-items:center;justify-content:flex-end;gap:6px">
+        <div style="height:4px;width:${Math.max(2,p.pct*.8)}px;background:${ALLOC_COLORS[i%10]};border-radius:2px"></div>
+        <span style="color:var(--muted)">${p.pct.toFixed(1)}%</span>
+      </div></td>
+    </tr>`).join('');
+
+  // Allocation list
+  const al=document.getElementById('allocation-list');
+  al.innerHTML=positions.slice(0,8).map((p,i)=>`<div class="alloc-item">
+    <span class="alloc-sym">${p.sym}</span>
+    <div class="alloc-bar"><div class="alloc-fill" style="width:${p.pct}%;background:${ALLOC_COLORS[i%10]}"></div></div>
+    <span class="alloc-pct">${p.pct.toFixed(0)}%</span>
+  </div>`).join('');
+
+  drawEquityChart();
+}
+
+// ── Equity chart (canvas sparkline) ───────────────────────────
+function snapEquity(){
+  const w=activeWallet();if(!w)return;
+  const v=portfolioTotal(w);
+  S.equityHistory.push({t:Date.now(),v});
+  if(S.equityHistory.length>200)S.equityHistory.shift();
+  save();drawEquityChart();
+}
+
+function drawEquityChart(){
+  const canvas=document.getElementById('equity-canvas');if(!canvas)return;
+  const ctx=canvas.getContext('2d');
+  const data=S.equityHistory.slice(-50);
+  if(data.length<2){ctx.clearRect(0,0,canvas.width,canvas.height);return;}
+  const W=canvas.width,H=canvas.height;
+  ctx.clearRect(0,0,W,H);
+  const vals=data.map(d=>d.v);
+  const mn=Math.min(...vals),mx=Math.max(...vals);
+  const range=mx-mn||1;
+  const pts=data.map((d,i)=>[i/(data.length-1)*W,(1-(d.v-mn)/range)*(H-8)+4]);
+  const isUp=vals[vals.length-1]>=vals[0];
+  const col=isUp?'#00ff88':'#ff3366';
+  ctx.beginPath();ctx.moveTo(pts[0][0],H);
+  for(const [x,y]of pts)ctx.lineTo(x,y);
+  ctx.lineTo(pts[pts.length-1][0],H);ctx.closePath();
+  const grad=ctx.createLinearGradient(0,0,0,H);
+  grad.addColorStop(0,col+'44');grad.addColorStop(1,col+'00');
+  ctx.fillStyle=grad;ctx.fill();
+  ctx.beginPath();ctx.moveTo(pts[0][0],pts[0][1]);
+  for(const [x,y]of pts)ctx.lineTo(x,y);
+  ctx.strokeStyle=col;ctx.lineWidth=1.5;ctx.stroke();
+}
+
+// ── Market grid ────────────────────────────────────────────────
+function buildMarketGrid(){
+  const container=document.getElementById('market-grid');if(!container)return;
+  container.innerHTML=`<div style="font-size:9px;color:var(--muted);letter-spacing:2px;margin-bottom:10px">MARKET OVERVIEW — CLICK TO TRADE</div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px">
+  ${TOKENS.map(sym=>{
+    const p=S.prices[sym];const pp=S.prevPrices[sym];
+    const chg=p&&pp?((p-pp)/pp*100):0;
+    const cls=chg>=0?'pos':'neg';
+    return `<div onclick="setTradeOut('${sym}')" style="padding:10px;background:var(--bg);border:1px solid var(--border);border-radius:4px;cursor:pointer;transition:border-color .15s" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+        <span style="color:var(--accent);font-weight:700;font-size:12px">${sym}</span>
+        <span style="font-size:9px;color:var(--muted)">SOLANA</span>
+      </div>
+      <div style="font-weight:700;color:var(--text)">${p?'$'+fmtPrice(p,sym):'---'}</div>
+      <div class="${cls}" style="font-size:10px;margin-top:2px">${p?(chg>=0?'+':'')+chg.toFixed(2)+'%':''}</div>
+    </div>`;
+  }).join('')}
+  </div>`;
+}
+
+// ── Perp markets ───────────────────────────────────────────────
+function buildPerpMarkets(){
+  const PERPS=['SOL','JTO','JUP','RAY','RENDER'];
+  const el=document.getElementById('perp-markets-grid');if(!el)return;
+  el.innerHTML=PERPS.map(sym=>{
+    const p=S.prices[sym];
+    return `<div style="padding:12px;background:var(--bg);border:1px solid var(--border);border-radius:4px">
+      <div style="display:flex;justify-content:space-between;margin-bottom:8px">
+        <span style="color:var(--accent);font-weight:700">${sym}-PERP</span>
+        <span style="font-size:9px;color:var(--muted)">DRIFT</span>
+      </div>
+      <div style="font-size:18px;font-weight:700;color:var(--text)">${p?'$'+fmtPrice(p,sym):'---'}</div>
+      <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border);font-size:10px">
+        <div style="display:flex;justify-content:space-between;color:var(--muted)">
+          <span>Funding</span><span style="color:var(--text)">0.0100%/hr</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;margin-top:4px;color:var(--muted)">
+          <span>Max Leverage</span><span style="color:var(--text)">5x</span>
+        </div>
+        <div style="margin-top:8px;display:flex;gap:6px">
+          <a href="https://app.drift.trade" target="_blank" style="flex:1;text-align:center;padding:5px;background:rgba(0,255,136,.1);border:1px solid var(--green);color:var(--green);border-radius:3px;font-size:10px;font-weight:700;text-decoration:none">LONG ↗</a>
+          <a href="https://app.drift.trade" target="_blank" style="flex:1;text-align:center;padding:5px;background:rgba(255,51,102,.1);border:1px solid var(--red);color:var(--red);border-radius:3px;font-size:10px;font-weight:700;text-decoration:none">SHORT ↗</a>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// ── Trading panel ──────────────────────────────────────────────
+let quoteTimer=null;
+function updateQuote(){
+  clearTimeout(quoteTimer);
+  quoteTimer=setTimeout(fetchQuote,600);
+}
+async function fetchQuote(){
+  const inSym=document.getElementById('swap-in').value;
+  const outSym=document.getElementById('swap-out').value;
+  const amt=parseFloat(document.getElementById('swap-amount').value)||0;
+  if(amt<=0||inSym===outSym){
+    document.getElementById('swap-out-amount').textContent='0.00';
+    document.getElementById('quote-details').classList.add('hidden');
+    return;
+  }
+  const inP=S.prices[inSym]||0;
+  const outP=S.prices[outSym]||0;
+  set('input-usd-val','$'+(amt*inP).toFixed(2));
+  if(outP>0){
+    const est=amt*inP/outP;
+    document.getElementById('swap-out-amount').textContent=fmtAmt(est,outSym);
+    set('output-usd-val','$'+(est*outP).toFixed(2));
+    document.getElementById('quote-details').classList.remove('hidden');
+    set('q-impact','~0.10%');
+    set('q-route',`${inSym} → ${outSym}`);
+    set('q-slip',(S.slippageBps/100).toFixed(2)+'%');
+  }
+  updateJupLink();
+}
+function updateJupLink(){
+  const inSym=document.getElementById('swap-in').value;
+  const outSym=document.getElementById('swap-out').value;
+  const amt=document.getElementById('swap-amount').value||'0';
+  const inMint=TOKEN_MINTS[inSym]||inSym;
+  const outMint=TOKEN_MINTS[outSym]||outSym;
+  const dec=TOKEN_DECIMALS[inSym]||9;
+  const amtRaw=Math.floor(parseFloat(amt||0)*Math.pow(10,dec));
+  const url=`https://jup.ag/swap/${inSym}-${outSym}?inputMint=${inMint}&outputMint=${outMint}&amount=${amtRaw}&slippage=${S.slippageBps/100}`;
+  document.getElementById('jup-link').href=url;
+  set('swap-btn',`SWAP ${inSym} → ${outSym} VIA JUPITER ↗`);
+}
+function executeSwap(){
+  const inSym=document.getElementById('swap-in').value;
+  const outSym=document.getElementById('swap-out').value;
+  const amt=parseFloat(document.getElementById('swap-amount').value)||0;
+  if(S.killSwitch){addLog('risk','Kill switch active — trading suspended');return;}
+  if(amt<=0){return;}
+  addLog('exec',`Opening Jupiter: swap ${amt} ${inSym} → ${outSym}`);
+  addLog('exec','Trade executes on Jupiter.ag with your connected wallet');
+}
+function swapPair(){
+  const a=document.getElementById('swap-in').value;
+  const b=document.getElementById('swap-out').value;
+  document.getElementById('swap-in').value=b;
+  document.getElementById('swap-out').value=a;
+  updateQuote();
+}
+function setTradeOut(sym){
+  document.getElementById('swap-out').value=sym;
+  document.getElementById('swap-in').value='USDC';
+  showPanel('trading');
+  updateQuote();
+}
+function setSlip(bps){
+  S.slippageBps=bps;
+  document.querySelectorAll('.active-slip').forEach(b=>{
+    const val=b.textContent.replace('%','');
+    const active=bps===Math.round(parseFloat(val)*100);
+    b.style.borderColor=active?'var(--accent)':'var(--border)';
+    b.style.color=active?'var(--accent)':'var(--muted)';
+  });
+  updateQuote();
+}
+
+// ── Risk engine ────────────────────────────────────────────────
+function calcRiskScore(){
+  const w=activeWallet();if(!w)return 0;
+  const total=portfolioTotal(w);
+  const conc=maxConcentration(w);
+  const concRatio=conc/S.riskSettings.maxConc;
+  return Math.min(100,Math.max(0,concRatio*60+(S.killSwitch?40:0)));
+}
+function maxConcentration(w){
+  const total=portfolioTotal(w);if(total<=0)return 0;
+  let max=0;
+  for(const[sym,amt]of Object.entries(w.balance||{})){
+    const v=(amt||0)*(S.prices[sym]||0);
+    const pct=v/total*100;if(pct>max)max=pct;
+  }
+  return max;
+}
+function riskLevel(score){
+  if(score>=75)return'CRITICAL';if(score>=50)return'HIGH';if(score>=25)return'MEDIUM';return'LOW';
+}
+function riskColor(score){
+  if(score>=75)return'#ff3366';if(score>=50)return'#ff8c00';if(score>=25)return'#ffd700';return'#00ff88';
+}
+
+function updateRiskDashboard(){
+  const w=activeWallet();if(!w)return;
+  const total=portfolioTotal(w);
+  const score=calcRiskScore();
+  const level=riskLevel(score);
+  const color=riskColor(score);
+  const conc=maxConcentration(w);
+
+  // Score display
+  const sn=document.getElementById('risk-score-num');
+  if(sn){sn.textContent=score.toFixed(0);sn.style.color=color;sn.style.textShadow=`0 0 20px ${color}`;}
+  const bar=document.getElementById('risk-bar');
+  if(bar){bar.style.width=score+'%';bar.style.background=color;}
+  const lbadge=document.getElementById('risk-level-badge');
+  if(lbadge){lbadge.textContent=level;lbadge.className='badge badge-'+(score>=75?'red':score>=50?'yellow':'green');}
+  const dot=document.getElementById('risk-dot');
+  if(dot){dot.style.background=color;dot.style.boxShadow=`0 0 6px ${color}`;}
+
+  // Kill switch
+  const ksb=document.getElementById('kill-switch-btn');
+  const kss=document.getElementById('ks-status');
+  if(ksb){ksb.classList.toggle('active',S.killSwitch);}
+  if(kss)kss.textContent=S.killSwitch?'ACTIVE':'OFF';
+  const kc=document.getElementById('kill-chip');
+  if(kc)kc.classList.toggle('hidden',!S.killSwitch);
+
+  // Metrics
+  const first=S.equityHistory[0]?.v||total;
+  const pnl=total-first;
+  const pnlPct=first>0?pnl/first*100:0;
+  set('rm-daily',(pnl>=0?'+':'')+fmtUsd(pnl));
+  set('rm-daily-pct',(pnlPct>=0?'+':'')+pnlPct.toFixed(2)+'%');
+  set('rm-dd','0.00%');
+  set('rm-conc',conc.toFixed(1)+'%');
+  set('rm-equity','$'+fmtUsd(total));
+  set('rm-pos',Object.values(w.balance||{}).filter(v=>v>0).length);
+  set('rm-lev','1x');
+
+  // Limits
+  const limits=document.getElementById('risk-limits');
+  if(limits){
+    const items=[
+      {label:'Daily Loss Limit',cur:Math.abs(pnlPct),max:S.riskSettings.maxDailyLoss},
+      {label:'Max Drawdown',cur:0,max:S.riskSettings.maxDrawdown},
+      {label:'Concentration',cur:conc,max:S.riskSettings.maxConc},
+    ];
+    limits.innerHTML=items.map(({label,cur,max})=>{
+      const pct=Math.min(100,cur/max*100);
+      const bc=pct>80?'var(--red)':pct>60?'var(--orange)':'var(--green)';
+      return `<div style="margin-bottom:10px">
+        <div style="display:flex;justify-content:space-between;font-size:10px;margin-bottom:4px">
+          <span style="color:var(--muted)">${label}</span>
+          <span style="color:var(--text)">${cur.toFixed(2)}% / ${max}%</span>
+        </div>
+        <div class="progress-bar"><div class="progress-fill" style="width:${pct}%;background:${bc}"></div></div>
+      </div>`;
+    }).join('');
+  }
+
+  // Status bar
+  const sbr=document.getElementById('sb-risk');if(sbr){sbr.textContent=level;sbr.style.color=color;}
+  set('sb-dd','0.00%');
+  set('pf-risk',score.toFixed(0));
+  set('pf-risk-level',level);
+  const prs=document.getElementById('pf-risk');if(prs)prs.style.color=color;
+}
+
+function toggleKillSwitch(){
+  S.killSwitch=!S.killSwitch;save();
+  updateRiskDashboard();
+  addLog('risk',`Kill switch ${S.killSwitch?'ACTIVATED':'DEACTIVATED'}`);
+  if(S.killSwitch)addAgentMessage('agent','⚠ KILL SWITCH ACTIVATED — All trading suspended. Risk protection engaged.');
+}
+
+function initRiskSettingsForm(){
+  const f=document.getElementById('risk-settings-form');if(!f)return;
+  const fields=[
+    {key:'maxDailyLoss',label:'Max Daily Loss %',min:.5,max:50,step:.5},
+    {key:'maxDrawdown',label:'Max Drawdown %',min:1,max:100,step:1},
+    {key:'maxPosition',label:'Max Position Size %',min:1,max:100,step:1},
+    {key:'maxLeverage',label:'Max Leverage',min:1,max:10,step:.5},
+    {key:'maxConc',label:'Max Concentration %',min:5,max:100,step:5},
+    {key:'stopLoss',label:'Auto Stop Loss %',min:.5,max:50,step:.5},
+    {key:'takeProfit',label:'Auto Take Profit %',min:.5,max:500,step:.5},
+  ];
+  f.innerHTML=fields.map(({key,label,min,max,step})=>`
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+      <label style="font-size:10px;color:var(--muted)">${label}</label>
+      <input id="rs-${key}" type="number" min="${min}" max="${max}" step="${step}" value="${S.riskSettings[key]||0}"
+        class="form-input" style="width:80px;text-align:right;padding:4px 8px">
+    </div>`).join('');
+}
+
+function saveRiskSettings(){
+  const keys=['maxDailyLoss','maxDrawdown','maxPosition','maxLeverage','maxConc','stopLoss','takeProfit'];
+  for(const k of keys){
+    const el=document.getElementById('rs-'+k);
+    if(el)S.riskSettings[k]=parseFloat(el.value)||S.riskSettings[k];
+  }
+  save();updateRiskDashboard();addLog('exec','Risk settings saved');
+}
+
+// ── Status bar ─────────────────────────────────────────────────
+function updateStatusBar(){
+  const sol=S.prices.SOL;
+  const sb=document.getElementById('sb-sol');
+  if(sb&&sol)sb.textContent='$'+sol.toFixed(2);
+}
+
+// ── AI Agent ───────────────────────────────────────────────────
+function agentKeydown(e){
+  if(e.key==='Enter'){submitAgentCmd();}
+  else if(e.key==='ArrowUp'){
+    e.preventDefault();
+    S.agentHistoryIndex=Math.min(S.agentHistoryIndex+1,S.agentHistory.length-1);
+    document.getElementById('agent-input').value=S.agentHistory[S.agentHistoryIndex]||'';
+  }else if(e.key==='ArrowDown'){
+    e.preventDefault();
+    S.agentHistoryIndex=Math.max(S.agentHistoryIndex-1,-1);
+    document.getElementById('agent-input').value=S.agentHistoryIndex===-1?'':S.agentHistory[S.agentHistoryIndex]||'';
+  }
+}
+
+async function submitAgentCmd(){
+  const inp=document.getElementById('agent-input');
+  const cmd=inp.value.trim();if(!cmd)return;
+  inp.value='';S.agentHistoryIndex=-1;
+  S.agentHistory.unshift(cmd);if(S.agentHistory.length>50)S.agentHistory.pop();
+  save();
+  addAgentMessage('user',cmd);
+  addLog('cmd',`Command: ${cmd}`);
+  await runAgentCommand(cmd);
+}
+function sendCmd(cmd){document.getElementById('agent-input').value=cmd;submitAgentCmd();}
+
+function addAgentMessage(role,text,actions){
+  const container=document.getElementById('agent-messages');if(!container)return;
+  const el=document.createElement('div');
+  const time=new Date().toLocaleTimeString('en-US',{hour12:false});
+  if(role==='user'){
+    el.className='msg-user';
+    el.innerHTML=`<span class="msg-user-text">${esc(text)}</span>`;
+  }else{
+    el.className='msg-agent';
+    let actionsHtml='';
+    if(actions&&actions.length){
+      actionsHtml=`<div class="msg-actions"><div style="font-size:9px;color:var(--muted);margin-bottom:4px">PROPOSED ACTIONS:</div>`+
+      actions.filter(a=>a.type!=='NONE').map(a=>`<div class="action-card">
+        <div class="action-info">
+          <div><span class="badge badge-${a.type==='BUY'||a.type==='OPEN_LONG'?'green':'red'}" style="margin-right:6px">${a.type}</span>
+          <span style="font-size:10px;color:var(--text)">${a.symbol||''} ${a.amountUsd?'$'+a.amountUsd:''} ${a.leverage?a.leverage+'x':''}</span></div>
+          <div style="font-size:9px;color:var(--muted);margin-top:2px">${esc(a.reason||'')}</div>
+        </div>
+        ${a.requiresApproval?`<button class="btn btn-accent btn-sm" onclick="executeAction(${JSON.stringify(a).replace(/"/g,'&quot;')})">EXECUTE</button>`:''}
+      </div>`).join('')+'</div>';
+    }
+    el.innerHTML=`<div class="msg-agent-header">
+      <span class="msg-agent-name">SOLWEN</span>
+      <span class="msg-agent-time">${time}</span>
+    </div>
+    <div class="msg-agent-body">${esc(text)}</div>${actionsHtml}`;
+  }
+  container.appendChild(el);
+  container.scrollTop=container.scrollHeight;
+}
+
+function showThinking(){
+  const container=document.getElementById('agent-messages');if(!container)return;
+  const el=document.createElement('div');
+  el.id='thinking-msg';el.className='msg-agent';
+  el.innerHTML=`<div class="msg-agent-header"><span class="msg-agent-name">SOLWEN</span></div>
+    <div class="thinking-dots"><span></span><span></span><span></span></div>`;
+  container.appendChild(el);container.scrollTop=container.scrollHeight;
+}
+function hideThinking(){const el=document.getElementById('thinking-msg');if(el)el.remove();}
+
+async function runAgentCommand(cmd){
+  document.getElementById('agent-status-label').textContent='PROCESSING';
+  document.getElementById('agent-status-label').style.color='var(--accent)';
+  document.getElementById('agent-chip').classList.remove('hidden');
+  showThinking();
+  try{
+    const w=activeWallet();
+    const portfolio={totalValueUsd:portfolioTotal(w),positions:Object.entries(w?.balance||{}).map(([sym,amt])=>({symbol:sym,amount:amt,price:S.prices[sym]||0,value:amt*(S.prices[sym]||0)}))};
+    const resp=await fetch(`${API_BASE}/agent`,{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({command:cmd,portfolio,prices:S.prices,riskSettings:S.riskSettings,killSwitchActive:S.killSwitch}),
+      signal:AbortSignal.timeout(30000),
+    });
+    hideThinking();
+    if(!resp.ok)throw new Error(`Agent error: ${resp.status}`);
+    const data=await resp.json();
+    addAgentMessage('agent',data.message||'No response',data.actions);
+    if(data.analysis)addAgentMessage('agent','ANALYSIS:\n'+data.analysis);
+    addLog('decision',data.message?.slice(0,100)||'Agent responded');
+  }catch(e){
+    hideThinking();
+    const msg=e.name==='TimeoutError'?'Request timed out. Check your Netlify function and ANTHROPIC_API_KEY.':e.message||'Agent error';
+    addAgentMessage('agent',`ERROR: ${msg}`);
+    addLog('risk',`Agent error: ${msg}`);
+  }finally{
+    document.getElementById('agent-status-label').textContent='READY';
+    document.getElementById('agent-status-label').style.color='var(--green)';
+    document.getElementById('agent-chip').classList.add('hidden');
+  }
+}
+
+async function executeAction(action){
+  const cmd=`${action.type} ${action.symbol||''} ${action.amountUsd?'$'+action.amountUsd:''} ${action.leverage?action.leverage+'x':''}`.trim();
+  addLog('exec',`Executing action: ${cmd}`);
+  await runAgentCommand(`Execute: ${cmd}. Reason: ${action.reason}`);
+}
+
+// ── Logs ───────────────────────────────────────────────────────
+function addLog(type,msg){
+  S.logs.unshift({type,msg,t:Date.now()});
+  if(S.logs.length>200)S.logs.pop();
+  renderLogs();
+}
+function addInitialLog(){
+  addLog('exec','Solwen initialized — portfolio monitoring active');
+  addLog('exec','Price feed connected via Jupiter API');
+  addLog('exec','Risk engine running — checking limits every 30s');
+}
+function filterLogs(f){
+  S.logFilter=f;
+  document.querySelectorAll('#logpane .quick-cmd').forEach(b=>{
+    const active=b.textContent.toLowerCase()===f||f==='all'&&b.textContent==='ALL';
+    b.style.borderColor=active?'var(--accent)':'var(--border)';
+    b.style.color=active?'var(--accent)':'var(--muted)';
+  });
+  renderLogs();
+}
+function renderLogs(){
+  const el=document.getElementById('log-list');if(!el)return;
+  const filtered=S.logFilter==='all'?S.logs:S.logs.filter(l=>l.type===S.logFilter);
+  el.innerHTML=filtered.slice(0,60).map(l=>{
+    const time=new Date(l.t).toLocaleTimeString('en-US',{hour12:false});
+    const cls='log-'+l.type;
+    const labels={cmd:'COMMAND',exec:'EXECUTE',risk:'RISK ALERT',analysis:'ANALYSIS',decision:'DECISION'};
+    const label=labels[l.type]||l.type.toUpperCase();
+    return `<div class="log-entry">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <span class="log-type ${cls}">${label}</span>
+        <span class="log-time">${time}</span>
+      </div>
+      <div class="log-msg">${esc(l.msg.slice(0,120))}</div>
+    </div>`;
+  }).join('')||'<div style="text-align:center;padding:20px;font-size:10px;color:var(--muted)">No logs</div>';
+}
+
+// ── Helpers ────────────────────────────────────────────────────
+function set(id,v){const el=document.getElementById(id);if(el)el.textContent=v;}
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function fmtUsd(v){
+  const abs=Math.abs(v);
+  if(abs>=1e6)return(v/1e6).toFixed(2)+'M';
+  if(abs>=1e3)return(v/1e3).toFixed(2)+'K';
+  return v.toFixed(2);
+}
+function fmtPrice(p,sym){
+  if(!p)return '---';
+  if(sym==='USDC')return'1.0000';
+  if(p>=1000)return p.toFixed(2);
+  if(p>=1)return p.toFixed(4);
+  return p.toFixed(6);
+}
+function fmtAmt(v,sym){
+  const dec=sym==='SOL'||sym==='JTO'||sym==='GRASS'||sym==='SYRUP'?4:2;
+  return v.toFixed(dec);
+}
+
+// Keyboard shortcuts
+document.addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA')return;
+  if(e.key==='F1'){e.preventDefault();showPanel('portfolio');}
+  else if(e.key==='F2'){e.preventDefault();showPanel('trading');}
+  else if(e.key==='F3'){e.preventDefault();showPanel('perp');}
+  else if(e.key==='F4'){e.preventDefault();showPanel('risk');}
+  else if(e.key==='F5'){e.preventDefault();showPanel('agent');}
+});
+
+// ── Boot ───────────────────────────────────────────────────────
+init();
+</script>
+</body>
+</html>
